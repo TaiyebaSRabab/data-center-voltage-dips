@@ -1,0 +1,47 @@
+simultaneous_small | simulated 5 V rail
+* 12 V and 48 V feeds use the same output rail and synthetic four-job load.
+* Set COUT, ESR, and offsets below to explore other cases.
+.param BUS=12 COUT=0.0005 ESR=0.012 RS=0.004
+.param FS=200k RD=3m KINT=260k
+Vsource src 0 {BUS}
+Rcable src vin 16m
+Cin vin 0 1200u IC={BUS}
+Bedge vin 0 I={0.5*25n*FS*max(V(ifilt),0)}
+* Power-balanced averaged switch model
+Bswitch sw 0 V={V(duty)*V(vin)}
+Bdraw vin 0 I={V(duty)*I(Vsense)}
+Rpath sw lp {RD+RS}
+Lphase lp li 3u IC=4
+Vsense li out 0
+Resr out vc {ESR}
+Cout vc 0 {COUT} IC=5
+Ibase out 0 4
+Ijob1 out 0 PULSE(0 8 750u 10u 10u 530u 10m)
+Ijob2 out 0 PULSE(0 8 750u 10u 10u 530u 10m)
+Ijob3 out 0 PULSE(0 8 750u 10u 10u 530u 10m)
+Ijob4 out 0 PULSE(0 8 750u 10u 10u 530u 10m)
+* Controller: filtered Vout and inductor current, outer PI, inner P.
+Bisense is 0 V={I(Vsense)}
+Rif is ifilt 16
+Cif ifilt 0 1u IC=4
+* Ideal buffer prevents the measurement filter from loading the output.
+Bmirror vm 0 V={V(out)}
+Rvb vm vv 16
+Cvb vv 0 1u IC=5
+Bint 0 integ I={KINT*(5-V(vv))}
+Cint integ 0 1 IC=0
+Bcmd icmd 0 V={min(52,max(0,4+62*(5-V(vv))+V(integ)))}
+Bduty duty 0 V={min(0.95,max(0.01,(5+(RD+RS)*V(ifilt)+0.22*(V(icmd)-V(ifilt)))/max(V(vin),1)))}
+* Loss telemetry as voltage-valued power probes (1 V per W).
+Bpcable p_cable 0 V={(V(src)-V(vin))*(V(src)-V(vin))/0.016}
+Bppath p_cond 0 V={(RD+RS)*I(Vsense)*I(Vsense)}
+Bpedge p_edge 0 V={V(vin)*0.5*25n*FS*max(V(ifilt),0)}
+Bpesr p_esr 0 V={(V(out)-V(vc))*(V(out)-V(vc))/ESR}
+.tran 250n 2.65m 0 250n UIC
+.meas tran rail_min_V MIN V(out) FROM=750u TO=2.65m
+.meas tran cable_energy_J INTEG V(p_cable) FROM=750u TO=2.65m
+.meas tran conduction_energy_J INTEG V(p_cond) FROM=750u TO=2.65m
+.meas tran switching_proxy_energy_J INTEG V(p_edge) FROM=750u TO=2.65m
+.meas tran output_esr_energy_J INTEG V(p_esr) FROM=750u TO=2.65m
+.save V(out) V(vin) V(sw) V(duty) I(Vsense) V(p_cable) V(p_cond) V(p_edge) V(p_esr)
+.end
